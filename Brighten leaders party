@@ -1,0 +1,193 @@
+echo "# Brighten-leaders-party" >> README.md
+git init
+git add README.md
+git commit -m "first commit"
+git branch -M main
+git remote add origin https://github.com/ayshasimra460-lab/Brighten-leaders-party.git
+git push -u origin main:root{
+  --bg:#f5f7fb;
+  --card:#fff;
+  --accent:#FFD400; /* bright party yellow */
+  --muted:#666;
+  --text-on-accent:#111; /* dark text for contrast on yellow */
+  --maxw:800px;
+}
+*{box-sizing:border-box}
+body{
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;
+  background:var(--bg);
+  color:#111;
+  margin:0;
+  padding:24px;
+  display:flex;
+  justify-content:center;
+}
+main{
+  width:100%;
+  max-width:var(--maxw);
+  background:var(--card);
+  padding:20px;
+  border-radius:10px;
+  box-shadow:0 6px 18px rgba(20,30,60,0.08);
+}
+h1{margin:0 0 12px;font-size:20px}
+.controls{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+.file input{display:inline-block;margin-left:8px}
+.sliders{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.sliders label{font-size:14px;color:var(--muted)}
+.sliders input[type="range"]{vertical-align:middle;margin-left:8px}
+.buttons{display:flex;gap:8px}
+button{
+  background:var(--accent);
+  color:var(--text-on-accent);
+  border:none;
+  padding:8px 12px;
+  border-radius:6px;
+  cursor:pointer;
+  font-weight:600;
+  box-shadow:0 2px 6px rgba(0,0,0,0.08);
+}
+button[disabled]{opacity:.6;cursor:default}
+.reset{background:#eee;color:#333}
+.preview{display:flex;justify-content:center}
+.canvas-wrap{position:relative;width:100%;max-width:600px}
+canvas{width:100%;height:auto;border-radius:8px;background:#ddd;display:block}
+.hint{font-size:13px;color:var(--muted);margin:0}
+footer{margin-top:10px;font-size:12px;color:var(--muted)}
+@media(min-width:880px){
+  .controls{flex-direction:row;align-items:center;justify-content:space-between}
+}// script.js — local-only canvas compositing
+const fileInput = document.getElementById('file');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d', {alpha: true});
+const frameImg = document.getElementById('frameImg');
+const zoomInput = document.getElementById('zoom');
+const rotateInput = document.getElementById('rotate');
+const resetBtn = document.getElementById('reset');
+const downloadBtn = document.getElementById('download');
+
+let userImg = new Image();
+let userLoaded = false;
+
+// transformation state
+let tx = 0, ty = 0, scale = 1, rotation = 0;
+let dragging = false, last = {x:0,y:0};
+
+function fitCanvasSize(){
+  canvas.width = 600;
+  canvas.height = 600;
+}
+fitCanvasSize();
+
+function redrawOnce(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  if(userLoaded){
+    ctx.save();
+    ctx.translate(canvas.width/2 + tx, canvas.height/2 + ty);
+    ctx.rotate(rotation * Math.PI / 180);
+    ctx.scale(scale, scale);
+    const iw = userImg.width;
+    const ih = userImg.height;
+    ctx.drawImage(userImg, -iw/2, -ih/2, iw, ih);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#999';
+    ctx.font = '16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Upload a photo to start', canvas.width/2, canvas.height/2);
+  }
+
+  if(frameImg.complete){
+    // draw overlay balloon SVG on top
+    ctx.drawImage(frameImg, 0, 0, canvas.width, canvas.height);
+  }
+}
+
+function enableDownloadIfReady(){
+  downloadBtn.disabled = !userLoaded;
+}
+
+fileInput.addEventListener('change', (e)=>{
+  const f = e.target.files && e.target.files[0];
+  if(!f) return;
+  const url = URL.createObjectURL(f);
+  userImg = new Image();
+  userImg.onload = () => {
+    userLoaded = true;
+    tx = 0; ty = 0; scale = Math.max(canvas.width / userImg.width, canvas.height / userImg.height) * 0.9;
+    rotation = 0;
+    zoomInput.value = scale.toFixed(2);
+    rotateInput.value = rotation;
+    enableDownloadIfReady();
+    redrawOnce();
+    URL.revokeObjectURL(url);
+  };
+  userImg.src = url;
+});
+
+// basic pan
+canvas.addEventListener('mousedown', (e)=>{
+  if(!userLoaded) return;
+  dragging = true;
+  last = {x:e.clientX, y:e.clientY};
+});
+window.addEventListener('mousemove', (e)=>{
+  if(!dragging) return;
+  const dx = e.clientX - last.x;
+  const dy = e.clientY - last.y;
+  last = {x:e.clientX, y:e.clientY};
+  tx += dx;
+  ty += dy;
+  redrawOnce();
+});
+window.addEventListener('mouseup', ()=>{ dragging = false; });
+
+// zoom & rotate
+zoomInput.addEventListener('input', (e)=>{
+  scale = parseFloat(e.target.value);
+  redrawOnce();
+});
+rotateInput.addEventListener('input', (e)=>{
+  rotation = parseFloat(e.target.value);
+  redrawOnce();
+});
+
+resetBtn.addEventListener('click', ()=>{
+  tx = 0; ty = 0; rotation = 0;
+  if(userLoaded) scale = Math.max(canvas.width / userImg.width, canvas.height / userImg.height) * 0.9;
+  zoomInput.value = scale.toFixed(2);
+  rotateInput.value = rotation;
+  redrawOnce();
+});
+
+downloadBtn.addEventListener('click', ()=>{
+  // render at canvas pixel size and download PNG
+  const link = document.createElement('a');
+  link.download = 'uss-framed.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+});
+
+// ensure frame image is ready then redraw
+frameImg.addEventListener('load', redrawOnce);
+
+// initial draw
+redrawOnce();<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600" preserveAspectRatio="xMidYMid">
+  <!-- Transparent background so user's photo is visible -->
+  <g fill="none" fill-rule="evenodd">
+    <!-- Place a balloon in the top-right corner as the party symbol -->
+    <g transform="translate(380,60) scale(0.9)">
+      <!-- balloon body -->
+      <ellipse cx="100" cy="100" rx="80" ry="100" fill="#FFD400" stroke="#2b2b2b" stroke-width="6"/>
+      <!-- highlight -->
+      <ellipse cx="80" cy="70" rx="18" ry="30" fill="#FFF7B8" opacity="0.65"/>
+      <!-- knot -->
+      <path d="M100 190 L92 200 L108 200 Z" fill="#2b2b2b"/>
+      <!-- string -->
+      <path d="M100 200 C 96 240, 110 260, 102 300" stroke="#2b2b2b" stroke-width="4" fill="none" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>
